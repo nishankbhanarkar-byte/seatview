@@ -604,7 +604,7 @@
     return {
       pos: new THREE.Vector3(ce * Math.sin(cam.az) * cam.dist, se * cam.dist + 12,
         ce * Math.cos(cam.az) * cam.dist),
-      look: new THREE.Vector3(0, 3, 0)
+      look: new THREE.Vector3(0, 5, 0)
     };
   }
 
@@ -820,6 +820,15 @@
     fill.position.set(-90, 70, -80);
     scene.add(fill);
 
+    // a wide dark floor under everything, so the ground never shows an edge
+    (function () {
+      var floor = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000),
+        new THREE.MeshBasicMaterial({ color: 0x0d1319 }));
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = 0.0;
+      scene.add(floor);
+    })();
+
     // ground
     var gx = 210, gz = 200;
     var ground = new THREE.Mesh(
@@ -857,6 +866,7 @@
     buildStadium();
     renderLegend();
 
+    fitView();
     camPos = new THREE.Vector3();
     camLook = new THREE.Vector3(0, 7, 0);
     (function () {
@@ -939,9 +949,21 @@
     requestAnimationFrame(frame);
   }
 
-  function onResize() {
-    camera.aspect = window.innerWidth / window.innerHeight;
+  function fitView() {
+    var w = window.innerWidth, h = window.innerHeight;
+    var aspect = w / h;
+    camera.aspect = aspect;
+    camera.fov = aspect < 0.85 ? 64 : 50;
     camera.updateProjectionMatrix();
+    var vfov = camera.fov * Math.PI / 180;
+    var hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
+    var R = 150;
+    var d = Math.max(R / Math.tan(hfov / 2), R / Math.tan(vfov / 2)) * 0.84;
+    cam.dist = clamp(d, 200, 430);
+  }
+
+  function onResize() {
+    fitView();
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   }
