@@ -31,7 +31,8 @@
     color:#cfe0f2;width:38px;height:38px;border-radius:12px;font-size:16px;line-height:1;
     display:grid;place-items:center;backdrop-filter:blur(10px);cursor:pointer}
   .iconbtn:active{background:rgba(30,48,74,.9)}
-  #legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  #head{display:flex;flex-direction:column}
+  #legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
   .lg{display:flex;align-items:center;gap:6px;font-size:11px;color:#b9c9dc;
     background:rgba(10,17,29,.62);border:1px solid rgba(255,255,255,.08);
     padding:4px 9px 4px 7px;border-radius:999px;backdrop-filter:blur(8px)}
@@ -98,6 +99,7 @@
 <canvas id="gl"></canvas>
 <div class="scrim"></div>
 <div id="hud">
+  <div id="head">
   <div id="top">
     <div class="brand">SeatView</div>
     <div class="venue">
@@ -107,6 +109,7 @@
     <button id="tuneBtn" class="iconbtn" aria-label="Tune the venue">&#9881;</button>
   </div>
   <div id="legend"></div>
+  </div>
   <div id="bottom">
     <div id="hint">Drag to orbit · tap any seat to see the ground from it</div>
     <div id="card">
@@ -184,7 +187,7 @@
     seatCount: 0
   };
 
-  var cam = { az: 0.92, el: 0.54, dist: 300, yaw: 0, pitch: 0 };
+  var cam = { az: 0.92, el: 0.54, dist: 300, yaw: 0, pitch: 0, lookY: 5 };
   var camPos, camLook, camReady = false;
 
   var renderer, scene, camera, raycaster, pointer, seatGeo;
@@ -604,7 +607,7 @@
     return {
       pos: new THREE.Vector3(ce * Math.sin(cam.az) * cam.dist, se * cam.dist + 12,
         ce * Math.cos(cam.az) * cam.dist),
-      look: new THREE.Vector3(0, 5, 0)
+      look: new THREE.Vector3(0, cam.lookY || 5, 0)
     };
   }
 
@@ -921,17 +924,25 @@
     requestAnimationFrame(frame);
   }
 
+  var firstFit = true;
   function fitView() {
     var w = window.innerWidth, h = window.innerHeight;
     var aspect = w / h;
+    var portrait = aspect < 0.85;
     camera.aspect = aspect;
-    camera.fov = aspect < 0.85 ? 64 : 50;
+    camera.fov = portrait ? 62 : 50;
     camera.updateProjectionMatrix();
     var vfov = camera.fov * Math.PI / 180;
     var hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
     var R = 150;
-    var d = Math.max(R / Math.tan(hfov / 2), R / Math.tan(vfov / 2)) * 0.84;
-    cam.dist = clamp(d, 200, 430);
+    var d = Math.max(R / Math.tan(hfov / 2), R / Math.tan(vfov / 2));
+    // portrait: come in closer and lower so the bowl fills the screen height
+    cam.dist = clamp(portrait ? d * 0.65 : d * 0.84, 200, 430);
+    if (firstFit) {
+      cam.el = portrait ? 0.72 : 0.54;
+      cam.lookY = portrait ? 0 : 5;
+      firstFit = false;
+    }
   }
 
   function onResize() {
