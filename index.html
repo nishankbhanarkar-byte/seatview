@@ -1,0 +1,990 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05080f">
+<title>SeatView — see the ground from any seat</title>
+<meta name="description" content="A parametric stadium bowl built from numbers. Tap any seat to see the view from it.">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#05080f;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    color:#eaf0f7;-webkit-font-smoothing:antialiased}
+  body{background:
+    radial-gradient(90% 42% at 50% 62%, rgba(74,124,190,.20) 0%, rgba(20,34,58,0) 70%),
+    radial-gradient(130% 90% at 50% -10%,#1b2b4a 0%,#0b1424 42%,#05080f 100%)}
+  #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+  #hud{position:fixed;inset:0;pointer-events:none;
+    padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 12px);
+    display:flex;flex-direction:column;justify-content:space-between}
+  .scrim{position:fixed;left:0;right:0;top:0;height:170px;pointer-events:none;
+    background:linear-gradient(180deg,rgba(3,6,12,.82),rgba(3,6,12,0))}
+  #top{display:flex;align-items:flex-start;gap:12px}
+  .brand{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#7fd4ff;font-weight:700;
+    padding-top:3px;white-space:nowrap}
+  .venue{flex:1;min-width:0}
+  .venue strong{display:block;font-size:15px;font-weight:650;letter-spacing:-.01em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .venue span{display:block;font-size:11.5px;color:#8fa3bb;margin-top:2px}
+  .iconbtn{pointer-events:auto;border:1px solid rgba(255,255,255,.14);background:rgba(12,20,34,.66);
+    color:#cfe0f2;width:38px;height:38px;border-radius:12px;font-size:16px;line-height:1;
+    display:grid;place-items:center;backdrop-filter:blur(10px);cursor:pointer}
+  .iconbtn:active{background:rgba(30,48,74,.9)}
+  #legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .lg{display:flex;align-items:center;gap:6px;font-size:11px;color:#b9c9dc;
+    background:rgba(10,17,29,.62);border:1px solid rgba(255,255,255,.08);
+    padding:4px 9px 4px 7px;border-radius:999px;backdrop-filter:blur(8px)}
+  .dot{width:9px;height:9px;border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.4) inset}
+  .lg b{font-weight:600;color:#eaf0f7}
+  .lg i{font-style:normal;color:#7f93aa;font-variant-numeric:tabular-nums}
+  #bottom{display:flex;flex-direction:column;align-items:center;gap:10px}
+  #hint{align-self:center;font-size:12.5px;color:#c3d3e6;background:rgba(10,17,29,.7);
+    border:1px solid rgba(255,255,255,.09);padding:8px 14px;border-radius:999px;
+    backdrop-filter:blur(10px);transition:opacity .5s ease;text-align:center;max-width:94vw}
+  #hint.gone{opacity:0}
+  #card{pointer-events:auto;width:100%;max-width:430px;display:none;
+    background:rgba(11,19,32,.86);border:1px solid rgba(255,255,255,.11);border-radius:18px;
+    padding:13px 14px 12px;backdrop-filter:blur(16px);
+    box-shadow:0 18px 40px -18px rgba(0,0,0,.9)}
+  #card.on{display:block;animation:rise .28s ease}
+  @keyframes rise{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+  .crow1{display:flex;align-items:center;gap:8px;font-size:12px;color:#9fb3c9}
+  .zone{display:flex;align-items:center;gap:7px;font-weight:650;color:#eaf0f7;font-size:12.5px;
+    letter-spacing:.02em}
+  .chip{margin-left:auto;font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;font-weight:700;
+    padding:4px 8px;border-radius:7px;background:rgba(255,171,64,.16);color:#ffb84d;
+    border:1px solid rgba(255,171,64,.32)}
+  .chip.hide{display:none}
+  .crow2{margin-top:7px;font-size:18.5px;font-weight:640;letter-spacing:-.015em}
+  .crow2 small{font-size:12px;font-weight:500;color:#8ea3ba;margin-left:7px;letter-spacing:0}
+  .crow3{display:flex;gap:8px;margin-top:11px}
+  .btn{flex:1;pointer-events:auto;border:1px solid rgba(255,255,255,.13);border-radius:11px;
+    padding:9px 10px;font-size:12.5px;font-weight:600;color:#dce9f7;background:rgba(24,38,58,.85);
+    cursor:pointer;font-family:inherit}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:linear-gradient(180deg,#2e6fd6,#1f56ad);border-color:#3f7fe0;color:#fff}
+  #tune{pointer-events:auto;position:fixed;left:0;right:0;bottom:0;display:none;
+    background:rgba(9,15,26,.95);border-top:1px solid rgba(255,255,255,.1);
+    border-radius:20px 20px 0 0;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px);
+    backdrop-filter:blur(18px);z-index:5}
+  #tune.on{display:block;animation:rise .25s ease}
+  #tune h3{margin:0 0 3px;font-size:13px;letter-spacing:.02em}
+  #tune p{margin:0 0 14px;font-size:11.5px;color:#8ea3ba;line-height:1.45}
+  .field{margin-bottom:13px}
+  .field label{display:flex;justify-content:space-between;font-size:12px;color:#b6c7da;margin-bottom:7px}
+  .field label b{color:#eaf0f7;font-variant-numeric:tabular-nums;font-weight:600}
+  input[type=range]{width:100%;-webkit-appearance:none;height:4px;border-radius:3px;
+    background:linear-gradient(90deg,#2e6fd6,#1b2c44);outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;
+    background:#eaf3ff;border:3px solid #2e6fd6;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+  .toggle{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;
+    color:#b6c7da;margin-bottom:14px}
+  .sw{width:44px;height:26px;border-radius:99px;background:#243349;position:relative;transition:.2s;cursor:pointer}
+  .sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;
+    background:#8ea3ba;transition:.2s}
+  .sw.on{background:#2e6fd6}
+  .sw.on::after{left:21px;background:#fff}
+  #loader{position:fixed;inset:0;display:grid;place-items:center;background:#05080f;
+    font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:#7fd4ff;z-index:9;
+    transition:opacity .4s ease}
+  #loader.gone{opacity:0;pointer-events:none}
+  #diag{position:fixed;left:-9999px;top:-9999px;font-size:1px;color:#000}
+  #err{position:fixed;inset:auto 14px 14px;background:#3a1420;border:1px solid #7a2a3c;color:#ffd9e1;
+    padding:12px 14px;border-radius:12px;font-size:12.5px;display:none;z-index:20}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div class="scrim"></div>
+<div id="hud">
+  <div id="top">
+    <div class="brand">SeatView</div>
+    <div class="venue">
+      <strong id="vname">DY Patil Sports Ground</strong>
+      <span id="vsub">Pimpri, Pune · demo bowl built from numbers</span>
+    </div>
+    <button id="tuneBtn" class="iconbtn" aria-label="Tune the venue">&#9881;</button>
+  </div>
+  <div id="legend"></div>
+  <div id="bottom">
+    <div id="hint">Drag to orbit · tap any seat to see the ground from it</div>
+    <div id="card">
+      <div class="crow1">
+        <span class="zone"><span class="dot" id="zdot"></span><span id="zname">VVIP</span></span>
+        <span id="rv" class="chip hide">Restricted view</span>
+      </div>
+      <div class="crow2"><span id="slabel">Block A · Row 1 · Seat 1</span><small id="sview"></small></div>
+      <div class="crow3">
+        <button class="btn" id="copyBtn">Copy seat link</button>
+        <button class="btn primary" id="backBtn">Back to overview</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="tune">
+  <h3>Tune the venue</h3>
+  <p>Everything you see is generated from these numbers. Change them and the bowl rebuilds — no 3D modelling.</p>
+  <div class="field">
+    <label>Lower tier rows <b id="vLower">12</b></label>
+    <input type="range" id="rLower" min="5" max="18" value="12">
+  </div>
+  <div class="field">
+    <label>Upper tier rows <b id="vUpper">14</b></label>
+    <input type="range" id="rUpper" min="0" max="22" value="14">
+  </div>
+  <div class="field">
+    <label>Seat spacing <b id="vSeat">0.56 m</b></label>
+    <input type="range" id="rSeat" min="45" max="80" value="56">
+  </div>
+  <div class="toggle">Roof overhang <span class="sw on" id="swRoof"></span></div>
+  <button class="btn" id="closeTune">Done</button>
+</div>
+<div id="loader">Building the bowl</div>
+<div id="err"></div>
+<div id="diag"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------ *
+   *  Venue parameters. The whole bowl is generated from these numbers.  *
+   * ------------------------------------------------------------------ */
+  var V = {
+    fieldX: 62, fieldZ: 56,      // ground semi-axes, metres
+    moat: 8,                     // gap from boundary rope to the first row
+    rowDepth: 0.82,              // how far each row sits behind the one in front
+    rowRiseLower: 0.52,          // how much each row steps up
+    rowRiseUpper: 0.56,
+    seatW: 0.56,                 // tangential spacing between seats
+    aisleEvery: 18,              // every Nth seat is a stair aisle
+    blocks: 8,                   // block letters A..H
+    lower: { rows: 12, baseY: 1.0, vvipRows: 4 },
+    upper: { rows: 14, gap: 5.0 },
+    roof: { on: true, innerOverhang: 3.5, y: 23.5, rise: 3.6, extra: 9 },
+    pillarCount: 12
+  };
+
+  var ZONES = [
+    { key: 'vvip', name: 'VVIP', color: 0xe8b44a, hex: '#e8b44a' },
+    { key: 'vip',  name: 'VIP',  color: 0x3e7bd6, hex: '#3e7bd6' },
+    { key: 'ga',   name: 'GA',   color: 0x7f95a8, hex: '#7f95a8' }
+  ];
+
+  var state = {
+    mode: 'overview',   // 'overview' | 'seat'
+    seat: null,
+    zones: {},          // key -> { seats:[], mesh }
+    rows: { lower: [], upper: [] },
+    picks: [],
+    pillars: [],
+    pillarSpots: [],
+    seatCount: 0
+  };
+
+  var cam = { az: 0.92, el: 0.54, dist: 300, yaw: 0, pitch: 0 };
+  var camPos, camLook, camReady = false;
+
+  var renderer, scene, camera, raycaster, pointer, seatGeo;
+  var stadiumGroup, pillarGroup, pickGroup;
+  var clockPrev = 0, fpsAcc = 0, fpsFrames = 0, fpsShown = 0;
+
+  /* ---------------------------- helpers ----------------------------- */
+  function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function ellipsePerimeter(a, b) {
+    return Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)));
+  }
+  function angDiff(a, b) {
+    var d = (a - b) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+  function derived() {
+    var d = {};
+    d.lowerO0 = V.moat;
+    d.lowerO1 = d.lowerO0 + V.lower.rows * V.rowDepth;
+    d.upperO0 = d.lowerO1 + V.upper.gap;
+    d.upperO1 = d.upperO0 + Math.max(1, V.upper.rows) * V.rowDepth;
+    d.lowerTopY = V.lower.baseY + (V.lower.rows - 1) * V.rowRiseLower;
+    d.upperBaseY = d.lowerTopY + 3.4;
+    d.upperTopY = d.upperBaseY + Math.max(0, V.upper.rows - 1) * V.rowRiseUpper;
+    return d;
+  }
+
+  /* A ring strip around the bowl: offset o0 at height y0 out to offset o1 at y1.
+     Offsets are measured from the ground's edge, so the bowl follows the oval. */
+  function bandGeometry(o0, y0, o1, y1, segs) {
+    var pos = [], idx = [], i, th, c, s;
+    for (i = 0; i <= segs; i++) {
+      th = i / segs * Math.PI * 2;
+      c = Math.cos(th); s = Math.sin(th);
+      pos.push((V.fieldX + o0) * c, y0, (V.fieldZ + o0) * s);
+      pos.push((V.fieldX + o1) * c, y1, (V.fieldZ + o1) * s);
+    }
+    for (i = 0; i < segs; i++) {
+      var a = i * 2, b = i * 2 + 1, cc = (i + 1) * 2, dd = (i + 1) * 2 + 1;
+      idx.push(a, cc, b, b, cc, dd);
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  }
+
+  /* -------------------------- ground texture ------------------------ */
+  function groundTexture() {
+    var S = 1024, c = document.createElement('canvas');
+    c.width = c.height = S;
+    var g = c.getContext('2d');
+    var hx = 210, hz = 200;
+    var X = function (x) { return (x + hx) / (2 * hx) * S; };
+    var Z = function (z) { return (z + hz) / (2 * hz) * S; };
+    var RX = function (r) { return r / (2 * hx) * S; };
+    var RZ = function (r) { return r / (2 * hz) * S; };
+
+    g.fillStyle = '#0d1319'; g.fillRect(0, 0, S, S);
+    // apron around the ground
+    g.beginPath(); g.ellipse(X(0), Z(0), RX(V.fieldX + 9), RZ(V.fieldZ + 9), 0, 0, Math.PI * 2);
+    g.fillStyle = '#16202a'; g.fill();
+
+    // outfield, floodlit in the middle
+    g.save();
+    g.beginPath(); g.ellipse(X(0), Z(0), RX(V.fieldX + 2.5), RZ(V.fieldZ + 2.5), 0, 0, Math.PI * 2);
+    g.clip();
+    var grad = g.createRadialGradient(X(0), Z(0), 0, X(0), Z(0), RX(V.fieldX) * 1.15);
+    grad.addColorStop(0, '#3f9b52');
+    grad.addColorStop(0.55, '#2c8443');
+    grad.addColorStop(1, '#1d6633');
+    g.fillStyle = grad; g.fillRect(0, 0, S, S);
+    // mown stripes
+    var stripes = 20, i;
+    for (i = 0; i < stripes; i += 2) {
+      var x0 = -hx + (i / stripes) * 2 * hx;
+      var x1 = -hx + ((i + 1) / stripes) * 2 * hx;
+      g.fillStyle = 'rgba(255,255,255,0.035)';
+      g.fillRect(X(x0), 0, RX(x1 - x0), S);
+    }
+    g.restore();
+
+    // boundary rope + inner circle
+    g.lineWidth = Math.max(2, RX(0.35));
+    g.strokeStyle = 'rgba(255,255,255,0.85)';
+    g.beginPath(); g.ellipse(X(0), Z(0), RX(V.fieldX), RZ(V.fieldZ), 0, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.34)';
+    g.lineWidth = Math.max(1.5, RX(0.25));
+    g.beginPath(); g.ellipse(X(0), Z(0), RX(V.fieldX * 0.62), RZ(V.fieldZ * 0.62), 0, 0, Math.PI * 2); g.stroke();
+
+    // pitch
+    var pw = 1.6, pl = 10;
+    g.fillStyle = '#c8b391';
+    g.fillRect(X(-pw), Z(-pl), RX(pw * 2), RZ(pl * 2));
+    g.strokeStyle = 'rgba(255,255,255,0.9)';
+    g.lineWidth = Math.max(1.2, RX(0.12));
+    [-pl + 1.6, pl - 1.6].forEach(function (z) {
+      g.beginPath();
+      g.moveTo(X(-pw - 1.1), Z(z)); g.lineTo(X(pw + 1.1), Z(z)); g.stroke();
+    });
+    // centre dots
+    g.fillStyle = 'rgba(255,255,255,0.9)';
+    g.beginPath(); g.arc(X(0), Z(0), Math.max(1.5, RX(0.3)), 0, Math.PI * 2); g.fill();
+
+    var tex = new THREE.CanvasTexture(c);
+    if ('sRGBEncoding' in THREE) tex.encoding = THREE.sRGBEncoding;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  /* ----------------------------- build ------------------------------ */
+  function clearStadium() {
+    if (stadiumGroup) {
+      stadiumGroup.traverse(function (o) {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) {
+          if (Array.isArray(o.material)) o.material.forEach(function (m) { m.dispose(); });
+          else o.material.dispose();
+        }
+      });
+      scene.remove(stadiumGroup);
+    }
+    stadiumGroup = new THREE.Group();
+    scene.add(stadiumGroup);
+    state.picks = [];
+    state.pillars = [];
+    state.pillarSpots = [];
+  }
+
+  function buildStadium() {
+    var d = derived();
+    clearStadium();
+
+    var concrete = new THREE.MeshLambertMaterial({ color: 0x2b3546, side: THREE.DoubleSide });
+    var concreteDark = new THREE.MeshLambertMaterial({ color: 0x1d2637, side: THREE.DoubleSide });
+    var roofMat = new THREE.MeshLambertMaterial({ color: 0x18202e, side: THREE.DoubleSide });
+    var pillarMat = new THREE.MeshLambertMaterial({ color: 0x39465c });
+
+    function add(geo, mat) {
+      var m = new THREE.Mesh(geo, mat);
+      stadiumGroup.add(m);
+      return m;
+    }
+
+    // lower tier seating deck, back wall, concourse floor, upper tier front wall + deck
+    add(bandGeometry(d.lowerO0, V.lower.baseY - 0.9, d.lowerO1, d.lowerTopY + 0.42, 180), concrete);
+    add(bandGeometry(d.lowerO1, d.lowerTopY + 0.42, d.lowerO1, d.upperBaseY - 3.4, 96), concreteDark);
+    add(bandGeometry(d.lowerO1, d.upperBaseY - 3.4, d.upperO0, d.upperBaseY - 3.4, 96), concreteDark);
+    add(bandGeometry(d.upperO0, d.upperBaseY - 3.4, d.upperO0, d.upperBaseY - 0.5, 96), concrete);
+    add(bandGeometry(d.upperO0, d.upperBaseY - 0.5, d.upperO1, d.upperTopY + 0.42, 180), concrete);
+
+    // front wall of the lower tier, so the bowl reads as solid from the field
+    add(bandGeometry(d.lowerO0, 0, d.lowerO0, V.lower.baseY - 0.9, 140), concreteDark);
+
+    // fascia bands: give the tiers an edge instead of a grey wash
+    var fasciaMat = new THREE.MeshLambertMaterial({ color: 0x1a4a63, side: THREE.DoubleSide });
+    add(bandGeometry(d.upperO0 - 0.05, d.upperBaseY - 1.0, d.upperO0 - 0.05, d.upperBaseY - 0.35, 140), fasciaMat);
+    var fasciaMat2 = new THREE.MeshLambertMaterial({ color: 0x243b52, side: THREE.DoubleSide });
+    add(bandGeometry(d.lowerO1 - 0.05, d.lowerTopY - 0.75, d.lowerO1 - 0.05, d.lowerTopY + 0.15, 140), fasciaMat2);
+
+    // advertising ring at the foot of the stands
+    (function () {
+      var segs = 84, pos = [], col = [], idx = [], i;
+      var palette = [
+        [0.16, 0.30, 0.52], [0.55, 0.18, 0.20], [0.14, 0.42, 0.34],
+        [0.52, 0.42, 0.16], [0.20, 0.24, 0.44], [0.38, 0.20, 0.38]
+      ];
+      var o0 = d.lowerO0 - 2.2, yTop = 1.15;
+      for (i = 0; i <= segs; i++) {
+        var th = i / segs * Math.PI * 2;
+        var c = Math.cos(th), s = Math.sin(th);
+        pos.push((V.fieldX + o0) * c, 0, (V.fieldZ + o0) * s);
+        pos.push((V.fieldX + o0) * c, yTop, (V.fieldZ + o0) * s);
+        var p = palette[i % palette.length];
+        col.push(p[0] * 0.55, p[1] * 0.55, p[2] * 0.55);
+        col.push(p[0], p[1], p[2]);
+      }
+      for (i = 0; i < segs; i++) {
+        var a = i * 2, b = i * 2 + 1, cc = (i + 1) * 2, dd = (i + 1) * 2 + 1;
+        idx.push(a, cc, b, b, cc, dd);
+      }
+      var g2 = new THREE.BufferGeometry();
+      g2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g2.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g2.setIndex(idx);
+      g2.computeVertexNormals();
+      add(g2, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    })();
+
+    // roof over the upper tier
+    if (V.roof.on) {
+      var inner = Math.max(d.upperO0 - V.roof.innerOverhang, d.lowerO1 - 1);
+      add(bandGeometry(inner, V.roof.y, d.upperO1 + V.roof.extra, V.roof.y + V.roof.rise, 140), roofMat);
+      add(bandGeometry(inner, V.roof.y - 1.7, inner, V.roof.y, 140), roofMat);
+      add(bandGeometry(d.upperO1 + V.roof.extra, V.roof.y + V.roof.rise,
+        d.upperO1 + V.roof.extra, V.roof.y + V.roof.rise - 1.2, 140), roofMat);
+    }
+
+    // pillars between the tiers: these are what make some seats restricted
+    if (V.roof.on && V.pillarCount > 0) {
+      var po = d.upperO0 - 1.4;
+      var px = V.fieldX + po, pz = V.fieldZ + po;
+      var pBase = d.upperBaseY - 3.4;
+      var pTop = V.roof.y - 0.4;
+      var h = pTop - pBase;
+      var geo = new THREE.CylinderGeometry(0.72, 0.86, h, 10, 1);
+      for (var i = 0; i < V.pillarCount; i++) {
+        var th = (i / V.pillarCount) * Math.PI * 2;
+        var m = new THREE.Mesh(geo, pillarMat);
+        m.position.set(px * Math.cos(th), pBase + h / 2, pz * Math.sin(th));
+        stadiumGroup.add(m);
+        state.pillars.push(m);
+        state.pillarSpots.push({ x: px * Math.cos(th), z: pz * Math.sin(th), r: 0.86 });
+      }
+    }
+
+    // outer wall: closes the stadium so it never looks like a floating ring
+    (function () {
+      var outerO = d.upperO1 + V.roof.extra + 0.4;
+      var topY = V.roof.on ? V.roof.y + V.roof.rise : d.upperTopY + 2.2;
+      var wall = new THREE.MeshLambertMaterial({ color: 0x151d2a, side: THREE.DoubleSide });
+      add(bandGeometry(outerO, 0, outerO, topY, 140), wall);
+    })();
+
+    buildSeats(d);
+    buildPicks(d);
+  }
+
+  function placeRow(list, rowsIdx, o, y, rowNo, zoneKey, tierName) {
+    var rx = V.fieldX + o, rz = V.fieldZ + o;
+    var n = Math.max(10, Math.round(ellipsePerimeter(rx, rz) / V.seatW));
+    var row = [];
+    for (var k = 0; k < n; k++) {
+      if (k % V.aisleEvery === 0) continue;                 // stair aisle
+      var th = (k + 0.5) / n * Math.PI * 2;
+      var block = Math.floor(((th / (Math.PI * 2)) % 1) * V.blocks);
+      var blockStart = Math.floor(block / V.blocks * n);
+      var seat = {
+        x: rx * Math.cos(th),
+        y: y,
+        z: rz * Math.sin(th),
+        th: th,
+        row: rowNo,
+        k: k,
+        zone: zoneKey,
+        tier: tierName,
+        block: block,
+        num: k - blockStart + 1,
+        restricted: null
+      };
+      list.push(seat);
+      row.push(seat);
+    }
+    rowsIdx[rowNo - 1] = row;
+  }
+
+  function pillarBlocks(seat) {
+    var spots = state.pillarSpots;
+    if (!spots.length) return false;
+    var len = Math.sqrt(seat.x * seat.x + seat.z * seat.z) || 1;
+    var dx = -seat.x / len, dz = -seat.z / len;   // looking at the middle of the ground
+    for (var i = 0; i < spots.length; i++) {
+      var p = spots[i];
+      var vx = p.x - seat.x, vz = p.z - seat.z;
+      var along = vx * dx + vz * dz;
+      if (along <= 0.4) continue;
+      var perp = Math.abs(vx * dz - vz * dx);
+      if (perp < p.r + 1.1) return true;
+    }
+    return false;
+  }
+
+  function buildSeats(d) {
+    var buckets = { vvip: [], vip: [], ga: [] };
+    state.rows = { lower: [], upper: [] };
+    var r;
+
+    for (r = 0; r < V.lower.rows; r++) {
+      var zoneKey = r < V.lower.vvipRows ? 'vvip' : 'vip';
+      placeRow(buckets[zoneKey], state.rows.lower, d.lowerO0 + r * V.rowDepth,
+        V.lower.baseY + r * V.rowRiseLower, r + 1, zoneKey, 'lower');
+    }
+    for (r = 0; r < V.upper.rows; r++) {
+      placeRow(buckets.ga, state.rows.upper, d.upperO0 + r * V.rowDepth,
+        d.upperBaseY + r * V.rowRiseUpper, r + 1, 'ga', 'upper');
+    }
+
+    // dispose the previous seat meshes
+    ZONES.forEach(function (z) {
+      var prev = state.zones[z.key];
+      if (prev && prev.mesh) {
+        scene.remove(prev.mesh);
+        prev.mesh.geometry.dispose();
+        prev.mesh.material.dispose();
+      }
+    });
+
+    var mat = {};
+    ZONES.forEach(function (z) { mat[z.key] = new THREE.MeshLambertMaterial({ color: z.color }); });
+
+    var blockedSeats = [];
+    ZONES.forEach(function (z) {
+      buckets[z.key] = buckets[z.key].filter(function (s) {
+        s.restricted = pillarBlocks(s) ? 'pillar' : null;
+        if (s.restricted) { blockedSeats.push(s); return false; }
+        return true;
+      });
+    });
+
+    state.seatCount = 0;
+    ZONES.forEach(function (z) {
+      var seats = buckets[z.key];
+      state.zones[z.key] = { seats: seats, mesh: null, def: z };
+      state.seatCount += seats.length;
+      if (!seats.length) return;
+      var mesh = new THREE.InstancedMesh(seatGeo, mat[z.key], seats.length);
+      mesh.frustumCulled = false;
+      var m = new THREE.Matrix4();
+      var q = new THREE.Quaternion();
+      var one = new THREE.Vector3(1, 1, 1);
+      var p = new THREE.Vector3();
+      var up = new THREE.Vector3(0, 1, 0);
+      for (var i = 0; i < seats.length; i++) {
+        var s = seats[i];
+        q.setFromAxisAngle(up, Math.atan2(-Math.cos(s.th), -Math.sin(s.th)));
+        p.set(s.x, s.y, s.z);
+        m.compose(p, q, one);
+        mesh.setMatrixAt(i, m);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      scene.add(mesh);
+      state.zones[z.key].mesh = mesh;
+    });
+
+    // seats with a pillar in the way, drawn in amber so they are easy to find
+    var prevBlocked = state.blockedMesh;
+    if (prevBlocked) {
+      scene.remove(prevBlocked);
+      prevBlocked.geometry.dispose();
+      prevBlocked.material.dispose();
+    }
+    state.blockedCount = blockedSeats.length;
+    if (blockedSeats.length) {
+      var bm = new THREE.InstancedMesh(seatGeo, new THREE.MeshLambertMaterial({ color: 0xf0a23c }), blockedSeats.length);
+      bm.frustumCulled = false;
+      var m2 = new THREE.Matrix4(), q2 = new THREE.Quaternion(), p2 = new THREE.Vector3(),
+        one2 = new THREE.Vector3(1, 1, 1), up2 = new THREE.Vector3(0, 1, 0);
+      for (var j = 0; j < blockedSeats.length; j++) {
+        var bs = blockedSeats[j];
+        q2.setFromAxisAngle(up2, Math.atan2(-Math.cos(bs.th), -Math.sin(bs.th)));
+        p2.set(bs.x, bs.y, bs.z);
+        m2.compose(p2, q2, one2);
+        bm.setMatrixAt(j, m2);
+      }
+      bm.instanceMatrix.needsUpdate = true;
+      scene.add(bm);
+      state.blockedMesh = bm;
+    }
+    state.blockedSeats = blockedSeats;
+  }
+
+  function buildPicks(d) {
+    // invisible surfaces over each tier, used to turn a tap into the nearest seat
+    var mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, depthWrite: false });
+    function pick(o0, y0, o1, y1, tier) {
+      var m = new THREE.Mesh(bandGeometry(o0, y0, o1, y1, 120), mat);
+      m.userData.tier = tier;
+      m.frustumCulled = false;
+      scene.add(m);
+      state.picks.push(m);
+    }
+    pick(d.lowerO0, V.lower.baseY - 0.3, d.lowerO1, d.lowerTopY + 0.7, 'lower');
+    if (V.upper.rows > 0) {
+      pick(d.upperO0, d.upperBaseY - 0.3, d.upperO1, d.upperTopY + 0.7, 'upper');
+    }
+  }
+
+  /* ---------------------------- picking ----------------------------- */
+  function nearestSeat(point, tier) {
+    var d = derived();
+    var rows = state.rows[tier];
+    if (!rows || !rows.length) return null;
+    var baseY = tier === 'lower' ? V.lower.baseY : d.upperBaseY;
+    var rise = tier === 'lower' ? V.rowRiseLower : V.rowRiseUpper;
+    var o0 = tier === 'lower' ? d.lowerO0 : d.upperO0;
+    var rowIdx = clamp(Math.round((point.y - baseY) / rise), 0, rows.length - 1);
+    var row = rows[rowIdx];
+    if (!row || !row.length) return null;
+    var o = o0 + rowIdx * V.rowDepth;
+    var rx = V.fieldX + o, rz = V.fieldZ + o;
+    var th = Math.atan2(point.z / rz, point.x / rx);
+    var best = null, bestD = 1e9;
+    for (var i = 0; i < row.length; i++) {
+      var dd = Math.abs(angDiff(row[i].th, th));
+      if (dd < bestD) { bestD = dd; best = row[i]; }
+    }
+    return best;
+  }
+
+  function pickAt(clientX, clientY) {
+    var r = renderer.domElement.getBoundingClientRect();
+    pointer.x = ((clientX - r.left) / r.width) * 2 - 1;
+    pointer.y = -((clientY - r.top) / r.height) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    var hits = raycaster.intersectObjects(state.picks, false);
+    if (!hits.length) return null;
+    return nearestSeat(hits[0].point, hits[0].object.userData.tier);
+  }
+
+  /* -------------------------- camera & view ------------------------- */
+  function overviewPose() {
+    var ce = Math.cos(cam.el), se = Math.sin(cam.el);
+    return {
+      pos: new THREE.Vector3(ce * Math.sin(cam.az) * cam.dist, se * cam.dist + 12,
+        ce * Math.cos(cam.az) * cam.dist),
+      look: new THREE.Vector3(0, 3, 0)
+    };
+  }
+
+  function seatPose(seat) {
+    var eye = new THREE.Vector3(seat.x, seat.y + 1.18, seat.z);
+    var dir = new THREE.Vector3(0, 0.6, 0).sub(eye).normalize();
+    if (cam.yaw) dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), cam.yaw);
+    if (cam.pitch) {
+      var right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize();
+      dir.applyAxisAngle(right, -cam.pitch);
+    }
+    return { pos: eye, look: eye.clone().add(dir) };
+  }
+
+  var tween = null;
+  function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+
+  function poseNow() {
+    return state.mode === 'seat' && state.seat ? seatPose(state.seat) : overviewPose();
+  }
+
+  function startTween() {
+    var pose = poseNow();
+    tween = {
+      t: 0,
+      dur: state.mode === 'seat' ? 1.35 : 1.05,
+      fromPos: camera.position.clone(),
+      fromLook: camLook.clone(),
+      toPos: pose.pos.clone(),
+      toLook: pose.look.clone(),
+      arc: state.mode === 'seat' ? Math.min(70, camera.position.distanceTo(pose.pos) * 0.32) : 0
+    };
+  }
+
+  function stepCamera(dt) {
+    if (tween) {
+      tween.t += dt / tween.dur;
+      var e = easeInOut(clamp(tween.t, 0, 1));
+      camPos.copy(tween.fromPos).lerp(tween.toPos, e);
+      camPos.y += tween.arc * Math.sin(Math.PI * e);
+      camLook.copy(tween.fromLook).lerp(tween.toLook, e);
+      if (tween.t >= 1) {
+        camPos.copy(tween.toPos);
+        camLook.copy(tween.toLook);
+        tween = null;
+      }
+    } else {
+      var pose = poseNow();
+      camPos.copy(pose.pos);
+      camLook.copy(pose.look);
+    }
+    camera.position.copy(camPos);
+    camera.lookAt(camLook);
+  }
+
+  /* ------------------------------ UI -------------------------------- */
+  var el = {};
+  function $(id) { return document.getElementById(id); }
+
+  function fmt(n) { return n.toLocaleString('en-IN'); }
+
+  function renderLegend() {
+    var html = '';
+    ZONES.forEach(function (z) {
+      var n = state.zones[z.key] ? state.zones[z.key].seats.length : 0;
+      html += '<span class="lg"><span class="dot" style="background:' + z.hex + '"></span>' +
+        '<b>' + z.name + '</b><i>' + fmt(n) + '</i></span>';
+    });
+    html += '<span class="lg"><span class="dot" style="background:#f0a23c"></span><b>Restricted</b><i>' +
+      fmt(state.blockedCount || 0) + '</i></span>';
+    html += '<span class="lg"><i>' + fmt(state.seatCount) + ' seats</i></span>';
+    el.legend.innerHTML = html;
+  }
+
+  function blockLetter(i) { return String.fromCharCode(65 + i); }
+
+  function showSeat(seat) {
+    state.seat = seat;
+    state.mode = 'seat';
+    cam.yaw = 0; cam.pitch = 0;
+
+    // restricted if a pillar stands anywhere across the view of the ground
+    var eye = new THREE.Vector3(seat.x, seat.y + 1.18, seat.z);
+    var blocked = !!seat.restricted;
+
+    var zdef = null;
+    ZONES.forEach(function (z) { if (z.key === seat.zone) zdef = z; });
+    el.zdot.style.background = zdef ? zdef.hex : '#fff';
+    el.zname.textContent = zdef ? zdef.name : seat.zone.toUpperCase();
+    el.slabel.textContent = 'Block ' + blockLetter(seat.block) + ' · Row ' + seat.row + ' · Seat ' + seat.num;
+    el.sview.textContent = (seat.tier === 'lower' ? 'Lower tier' : 'Upper tier') + ' · ' +
+      Math.round(seat.y + 1.2) + ' m above the ground';
+    el.rv.classList.toggle('hide', !blocked);
+    el.card.classList.add('on');
+    el.hint.classList.add('gone');
+    startTween();
+    history.replaceState(null, '', '#seat=' + seat.tier + '/' + seat.row + '/' + seat.k);
+  }
+
+  function overview() {
+    state.mode = 'overview';
+    state.seat = null;
+    el.card.classList.remove('on');
+    startTween();
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+
+  function seatFromHash() {
+    var m = /seat=(lower|upper)\/(\d+)\/(\d+)/.exec(location.hash);
+    if (!m) return null;
+    var tier = m[1], rowNo = parseInt(m[2], 10), k = parseInt(m[3], 10);
+    var row = state.rows[tier] && state.rows[tier][rowNo - 1];
+    if (!row) return null;
+    for (var i = 0; i < row.length; i++) if (row[i].k === k) return row[i];
+    return null;
+  }
+
+  /* ----------------------------- input ------------------------------ */
+  var drag = { active: false, moved: 0, x: 0, y: 0, pointers: new Map(), pinch: 0 };
+
+  function onDown(e) {
+    drag.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (drag.pointers.size === 1) {
+      drag.active = true; drag.moved = 0; drag.x = e.clientX; drag.y = e.clientY;
+    } else if (drag.pointers.size === 2) {
+      drag.pinch = pinchDist();
+    }
+    el.hint.classList.add('gone');
+  }
+
+  function pinchDist() {
+    var pts = Array.from(drag.pointers.values());
+    if (pts.length < 2) return 0;
+    var dx = pts[0].x - pts[1].x, dy = pts[0].y - pts[1].y;
+    return Math.hypot(dx, dy);
+  }
+
+  function onMove(e) {
+    if (!drag.pointers.has(e.pointerId)) return;
+    var prev = drag.pointers.get(e.pointerId);
+    var dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+    drag.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (drag.pointers.size === 2) {
+      var d = pinchDist();
+      if (drag.pinch) {
+        var ratio = drag.pinch / Math.max(1, d);
+        if (state.mode === 'overview') {
+          cam.dist = clamp(cam.dist * ratio, 150, 520);
+        }
+      }
+      drag.pinch = d;
+      drag.moved += 10;
+      return;
+    }
+
+    drag.moved += Math.abs(dx) + Math.abs(dy);
+    if (drag.moved < 6) return;
+
+    if (state.mode === 'overview') {
+      cam.az -= dx * 0.006;
+      cam.el = clamp(cam.el + dy * 0.004, 0.06, 1.15);
+    } else {
+      cam.yaw = clamp(cam.yaw - dx * 0.0032, -1.25, 1.25);
+      cam.pitch = clamp(cam.pitch + dy * 0.0028, -0.5, 0.55);
+    }
+  }
+
+  function onUp(e) {
+    var wasSingle = drag.pointers.size === 1;
+    drag.pointers.delete(e.pointerId);
+    if (!wasSingle) { drag.active = false; return; }
+    drag.active = false;
+    if (drag.moved < 8 && state.mode === 'overview') {
+      var seat = pickAt(e.clientX, e.clientY);
+      if (seat) showSeat(seat);
+    }
+  }
+
+  function onWheel(e) {
+    e.preventDefault();
+    cam.dist = clamp(cam.dist * (1 + Math.sign(e.deltaY) * 0.08), 150, 520);
+  }
+
+  /* ----------------------------- setup ------------------------------ */
+  function init() {
+    el = {
+      legend: $('legend'), hint: $('hint'), card: $('card'), zdot: $('zdot'), zname: $('zname'),
+      slabel: $('slabel'), sview: $('sview'), rv: $('rv'), loader: $('loader'), diag: $('diag'),
+      tune: $('tune'), vname: $('vname'), vsub: $('vsub')
+    };
+
+    renderer = new THREE.WebGLRenderer({
+      canvas: $('gl'), antialias: true, alpha: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setClearAlpha(0);
+    if ('outputEncoding' in renderer) renderer.outputEncoding = THREE.sRGBEncoding;
+
+    scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x0a1322, 340, 780);
+    camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.4, 1600);
+    raycaster = new THREE.Raycaster();
+    pointer = new THREE.Vector2();
+
+    scene.add(new THREE.HemisphereLight(0x9fc0ff, 0x0a1a14, 0.72));
+    var key = new THREE.DirectionalLight(0xffffff, 1.0);
+    key.position.set(70, 150, 60);
+    scene.add(key);
+    var fill = new THREE.DirectionalLight(0x6fa8ff, 0.45);
+    fill.position.set(-90, 70, -80);
+    scene.add(fill);
+
+    // ground
+    var gx = 210, gz = 200;
+    var ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(gx * 2, gz * 2),
+      new THREE.MeshBasicMaterial({ map: groundTexture() })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = 0.02;
+    scene.add(ground);
+
+    // soft floodlit haze sitting just above the turf
+    (function () {
+      var c = document.createElement('canvas'); c.width = c.height = 256;
+      var g2 = c.getContext('2d');
+      var rg = g2.createRadialGradient(128, 128, 0, 128, 128, 128);
+      rg.addColorStop(0, 'rgba(180,255,205,0.30)');
+      rg.addColorStop(0.55, 'rgba(120,220,160,0.10)');
+      rg.addColorStop(1, 'rgba(80,180,120,0)');
+      g2.fillStyle = rg; g2.fillRect(0, 0, 256, 256);
+      var t = new THREE.CanvasTexture(c);
+      if ('sRGBEncoding' in THREE) t.encoding = THREE.sRGBEncoding;
+      var glow = new THREE.Mesh(new THREE.PlaneGeometry(V.fieldX * 2.3, V.fieldZ * 2.3),
+        new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false,
+          blending: THREE.AdditiveBlending }));
+      glow.rotation.x = -Math.PI / 2;
+      glow.position.y = 0.35;
+      scene.add(glow);
+    })();
+
+    // one seat geometry, reused by every instance
+    seatGeo = new THREE.BoxGeometry(0.5, 0.4, 0.46);
+    seatGeo.rotateX(-0.13);
+    seatGeo.translate(0, 0.2, 0);
+
+    buildStadium();
+    renderLegend();
+
+    camPos = new THREE.Vector3();
+    camLook = new THREE.Vector3(0, 7, 0);
+    (function () {
+      var p = overviewPose();
+      camPos.copy(p.pos); camLook.copy(p.look);
+      camera.position.copy(camPos); camera.lookAt(camLook);
+    })();
+
+    // events
+    var c = renderer.domElement;
+    c.addEventListener('pointerdown', onDown);
+    c.addEventListener('pointermove', onMove);
+    c.addEventListener('pointerup', onUp);
+    c.addEventListener('pointercancel', onUp);
+    c.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('resize', onResize);
+
+    $('backBtn').addEventListener('click', overview);
+    $('copyBtn').addEventListener('click', function () {
+      var url = location.href;
+      var done = function () {
+        var b = $('copyBtn'); b.textContent = 'Link copied';
+        setTimeout(function () { b.textContent = 'Copy seat link'; }, 1600);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(done, fallback);
+      } else fallback();
+      function fallback() {
+        var t = document.createElement('textarea');
+        t.value = url; document.body.appendChild(t); t.select();
+        try { document.execCommand('copy'); done(); } catch (e) {}
+        document.body.removeChild(t);
+      }
+    });
+
+    // tune panel
+    var tuneBtn = $('tuneBtn');
+    tuneBtn.addEventListener('click', function () { el.tune.classList.toggle('on'); });
+    $('closeTune').addEventListener('click', function () { el.tune.classList.remove('on'); });
+
+    var rebuildTimer = null;
+    function queueRebuild() {
+      clearTimeout(rebuildTimer);
+      rebuildTimer = setTimeout(function () {
+        if (state.mode === 'seat') overview();
+        buildStadium();
+        renderLegend();
+      }, 140);
+    }
+    $('rLower').addEventListener('input', function (e) {
+      V.lower.rows = parseInt(e.target.value, 10);
+      V.lower.vvipRows = Math.min(V.lower.vvipRows, V.lower.rows);
+      $('vLower').textContent = V.lower.rows;
+      queueRebuild();
+    });
+    $('rUpper').addEventListener('input', function (e) {
+      V.upper.rows = parseInt(e.target.value, 10);
+      $('vUpper').textContent = V.upper.rows;
+      queueRebuild();
+    });
+    $('rSeat').addEventListener('input', function (e) {
+      V.seatW = parseInt(e.target.value, 10) / 100;
+      $('vSeat').textContent = V.seatW.toFixed(2) + ' m';
+      queueRebuild();
+    });
+    $('swRoof').addEventListener('click', function () {
+      V.roof.on = !V.roof.on;
+      this.classList.toggle('on', V.roof.on);
+      queueRebuild();
+    });
+
+    // a seat link opens straight into that seat's view
+    var s = seatFromHash();
+    if (s) showSeat(s);
+
+    window.__sv = { V: V, state: state, cam: cam, showSeat: showSeat, overview: overview, pickAt: pickAt,
+      camera: camera, renderer: renderer, stepCamera: stepCamera,
+      pump: function (n, dt) { for (var i = 0; i < (n || 60); i++) { stepCamera(dt || 0.016); } renderer.render(scene, camera); return true; } };
+    setTimeout(function () { el.loader.classList.add('gone'); }, 120);
+    requestAnimationFrame(frame);
+  }
+
+  function onResize() {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  }
+
+  var last = 0;
+  function frame(now) {
+    var dt = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
+    last = now;
+    stepCamera(dt);
+    renderer.render(scene, camera);
+
+    fpsAcc += dt; fpsFrames++;
+    if (fpsAcc >= 0.5) {
+      fpsShown = Math.round(fpsFrames / fpsAcc);
+      fpsAcc = 0; fpsFrames = 0;
+      el.diag.textContent = 'fps=' + fpsShown + ' seats=' + state.seatCount +
+        ' mode=' + state.mode + ' calls=' + renderer.info.render.calls +
+        ' tris=' + renderer.info.render.triangles;
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function fail(msg) {
+    var e = $('err');
+    e.textContent = msg;
+    e.style.display = 'block';
+    $('loader').classList.add('gone');
+  }
+
+  /* boot: three.js from a CDN, with one fallback host */
+  function boot() {
+    if (window.THREE) { try { init(); } catch (err) { console.error('INIT FAIL', err.stack); fail('Could not start the 3D view: ' + err.message); } return; }
+    var s = document.createElement('script');
+    s.src = 'https://unpkg.com/three@0.149.0/build/three.min.js';
+    s.onload = function () {
+      try { init(); } catch (err) { console.error('INIT FAIL', err.stack); fail('Could not start the 3D view: ' + err.message); }
+    };
+    s.onerror = function () { fail('The 3D library did not load. Check the connection and reload.'); };
+    document.head.appendChild(s);
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
