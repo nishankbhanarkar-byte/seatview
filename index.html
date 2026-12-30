@@ -241,7 +241,7 @@
     var S = 1024, c = document.createElement('canvas');
     c.width = c.height = S;
     var g = c.getContext('2d');
-    var hx = 210, hz = 200;
+    var hx = 600, hz = 580;
     var X = function (x) { return (x + hx) / (2 * hx) * S; };
     var Z = function (z) { return (z + hz) / (2 * hz) * S; };
     var RX = function (r) { return r / (2 * hx) * S; };
@@ -273,9 +273,9 @@
 
     // boundary rope + inner circle
     g.lineWidth = Math.max(2, RX(0.35));
-    g.strokeStyle = 'rgba(255,255,255,0.85)';
+    g.strokeStyle = 'rgba(255,255,255,0.45)';
     g.beginPath(); g.ellipse(X(0), Z(0), RX(V.fieldX), RZ(V.fieldZ), 0, 0, Math.PI * 2); g.stroke();
-    g.strokeStyle = 'rgba(255,255,255,0.34)';
+    g.strokeStyle = 'rgba(255,255,255,0.20)';
     g.lineWidth = Math.max(1.5, RX(0.25));
     g.beginPath(); g.ellipse(X(0), Z(0), RX(V.fieldX * 0.62), RZ(V.fieldZ * 0.62), 0, 0, Math.PI * 2); g.stroke();
 
@@ -820,17 +820,8 @@
     fill.position.set(-90, 70, -80);
     scene.add(fill);
 
-    // a wide dark floor under everything, so the ground never shows an edge
-    (function () {
-      var floor = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000),
-        new THREE.MeshBasicMaterial({ color: 0x0d1319 }));
-      floor.rotation.x = -Math.PI / 2;
-      floor.position.y = 0.0;
-      scene.add(floor);
-    })();
-
     // ground
-    var gx = 210, gz = 200;
+    var gx = 600, gz = 580;
     var ground = new THREE.Mesh(
       new THREE.PlaneGeometry(gx * 2, gz * 2),
       new THREE.MeshBasicMaterial({ map: groundTexture() })
@@ -838,25 +829,6 @@
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = 0.02;
     scene.add(ground);
-
-    // soft floodlit haze sitting just above the turf
-    (function () {
-      var c = document.createElement('canvas'); c.width = c.height = 256;
-      var g2 = c.getContext('2d');
-      var rg = g2.createRadialGradient(128, 128, 0, 128, 128, 128);
-      rg.addColorStop(0, 'rgba(180,255,205,0.30)');
-      rg.addColorStop(0.55, 'rgba(120,220,160,0.10)');
-      rg.addColorStop(1, 'rgba(80,180,120,0)');
-      g2.fillStyle = rg; g2.fillRect(0, 0, 256, 256);
-      var t = new THREE.CanvasTexture(c);
-      if ('sRGBEncoding' in THREE) t.encoding = THREE.sRGBEncoding;
-      var glow = new THREE.Mesh(new THREE.PlaneGeometry(V.fieldX * 2.3, V.fieldZ * 2.3),
-        new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false,
-          blending: THREE.AdditiveBlending }));
-      glow.rotation.x = -Math.PI / 2;
-      glow.position.y = 0.35;
-      scene.add(glow);
-    })();
 
     // one seat geometry, reused by every instance
     seatGeo = new THREE.BoxGeometry(0.5, 0.4, 0.46);
